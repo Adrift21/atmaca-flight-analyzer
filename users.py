@@ -18,6 +18,7 @@ from pathlib import Path
 
 import config
 from models import User
+from tools import synthlog
 
 TURKISH_LETTERS = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")   # letters NFKD does not reduce to ASCII
 USER_COLUMNS = "id, name, role, folder, created"                  # the columns of a User, in its field order
@@ -31,12 +32,16 @@ def run_sql(sql: str, values: tuple = ()) -> list[tuple]:
 
 
 def setup() -> None:
-    """Create the user database; while it has no user, add config.INITIAL_USERS and copy their sample flights."""
+    """Create the user database; while it has no user, add config.INITIAL_USERS and copy their sample flights.
+
+    A copy of the source code without samples/ gets the samples generated again first (tools/synthlog.py).
+    """
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     run_sql("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, "
             "folder TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created TEXT NOT NULL)")
     if run_sql("SELECT COUNT(*) FROM users")[0][0] > 0:
         return
+    synthlog.ensure_samples(config.SAMPLES_DIR)
     for name, role, password, sample_names in config.INITIAL_USERS:
         user = create_user(name, password, role)
         for sample_name in sample_names:

@@ -58,7 +58,8 @@ flowchart LR
 - **Accounts**: one SQLite table `users` (id, name, role, folder, password_hash, created) in `data/users.db`,
   used through Python's `sqlite3` (no server, no ORM). `users.setup()` runs at every start and creates the table if
   it is missing. Only when the table has no account yet does it create the demo accounts of `config.INITIAL_USERS`
-  and copy their flights from `samples/`; deleted demo accounts therefore do not come back.
+  and copy their flights from `samples/`; deleted demo accounts therefore do not come back. When `samples/` is
+  missing (a copy of the source code without data files), `tools/synthlog.py` makes the samples again first.
 - **User names**: 3 to 40 characters, letters, digits, spaces and `.-'` (no Markdown signs). The folder name is the
   name in lower-case ASCII (Turkish letters transliterated, e.g. `Umut Can Ünlü` → `umut-can-unlu`). It is unique
   and is the key at sign-in, so `umut can unlu` signs in to the same account.
@@ -82,7 +83,7 @@ flowchart LR
 
 ## 4. Modules
 
-There are no import cycles. In the order `models, config, geo, users, loader, metrics, events, charts, app` every
+There are no import cycles. In the order `models, config, geo, tools/synthlog, users, loader, metrics, events, charts, app` every
 module imports only modules to its left.
 
 | File | Responsibility | Public functions |
@@ -90,14 +91,14 @@ module imports only modules to its left.
 | `app.py` | The pages: welcome page (sign-in, sign-up), account box in the sidebar (sign-out, password change), analysis page (file choice and upload, parameters, cards, cursor, map, criteria table, charts, events, data section), admin panel. Layout only, the only module that imports Streamlit. | `show_welcome_page`, `show_account`, `choose_flight`, `params_from_sidebar`, `show_analysis`, `show_own_flights`, `show_admin_panel`, `show_any_flight`, `show_confirmation`, `load_flight_cached`, `show_column_report` |
 | `config.py` | All constants: paths, decoder settings, user and password rules, demo accounts, column map, mode rules, default parameters, success limits, analysis rules, colours and sizes. | – |
 | `models.py` | The four dataclasses. | `Params`, `Event`, `Metric`, `User` |
-| `users.py` | Accounts: the SQLite table, demo accounts at the first start, sign-up and sign-in, password hashing, change and reset, deleting an account with its folder. | `setup`, `sign_up`, `sign_in`, `change_password`, `reset_password`, `set_password`, `check_new_password`, `create_user`, `find_user`, `get_user`, `list_users`, `delete_user`, `folder_name`, `folder_of`, `hash_password`, `password_matches` |
+| `users.py` | Accounts: the SQLite table, demo accounts at the first start (with `samples/` made again if it is missing), sign-up and sign-in, password hashing, change and reset, deleting an account with its folder. | `setup`, `sign_up`, `sign_in`, `change_password`, `reset_password`, `set_password`, `check_new_password`, `create_user`, `find_user`, `get_user`, `list_users`, `delete_user`, `folder_name`, `folder_of`, `hash_password`, `password_matches` |
 | `loader.py` | File → normalized 10 Hz DataFrame; running the decoder; saving and deleting a user's files; column report. | `list_log_files`, `save_upload`, `delete_log_file`, `decoded_folder`, `flights_in_file`, `decode_blackbox`, `load_flight`, `read_csv`, `drop_rows_before_gps_fix`, `find_home`, `first_fix_number`, `nearest_row`, `normalize_decoder_csv`, `normalized_columns`, `mode_from_flags`, `is_armed`, `sticks_centered`, `column_report` |
 | `geo.py` | Degrees ↔ metres around home (equirectangular), circle points. | `to_xy_m`, `circle_latlon`, `meters_per_deg_lon` |
 | `events.py` | DataFrame → sorted list of events, one small detector per event kind; RTH reason inference. | `find_events`, `transitions`, `mode_changes`, `rth_starts`, `infer_rth_reason`, `limit_breaches`, `fence_releases` |
 | `metrics.py` | DataFrame + events + Params → metric rows: summary cards, SC-2 … SC-8, measured return cost. | `compute_metrics`, `summary`, `battery_threshold`, `hover_segments`, `rth_landed`, `first_event`, `last_event`, `last_armed_row`, one function per criterion |
 | `charts.py` | Plotly figures and display tables. | `map_figure`, `time_chart` and six chart functions, `criteria_table`, `events_table`, `result_style` |
 | `tools/reset_password.py` | Command line: a new password for any account. | `main` |
-| `tools/synthlog.py` | Generator of the synthetic sample flights in `samples/` with their ground truth. | – |
+| `tools/synthlog.py` | Generator of the synthetic sample flights in `samples/` with their ground truth; makes them again when they are missing. | `ensure_samples`, `base_flights`, `user_flights` |
 
 ## 5. Data model
 
@@ -209,7 +210,8 @@ Implementation notes:
 ## 8. Test approach
 
 - **pytest**, only through the public functions (the tests also show how to call them). Tests that need accounts
-  or files work in their own temporary `data/` folder.
+  or files work in their own temporary `data/` folder. `tests/conftest.py` makes `samples/` again when it is
+  missing; the tests on the cuts of real flights in `tests/fixtures/` are skipped, with the reason, when it is.
 - `tests/test_metrics.py`: every value in `samples/*.truth.json` (hover drift, fence, battery RTH, failsafe,
   landing error, return cost) within fixed tolerances (0.05 m, 0.15 s, 3 mAh, 0.02 mAh/m), PASS/FAIL cases and N/A
   cases. The tests use the fixed parameters the samples were generated with, not the sidebar defaults.

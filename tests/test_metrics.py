@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 import config
 import events
@@ -27,6 +28,13 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 REAL_PARAMS = replace(SAMPLE_PARAMS, fence_height_m=80.0)          # H = 80 m on the real drone
 
 
+def real_flight(path: Path) -> Path:
+    """The path of a cut of a real flight; the test is skipped when tests/fixtures/ is not in this copy."""
+    if not path.exists():
+        pytest.skip(f"tests/fixtures/{path.name} (a cut of a real flight) is not in this copy of the project")
+    return path
+
+
 def load_sample(name: str):
     """Return (DataFrame, truth dictionary) of one synthetic sample."""
     csv_path = config.SAMPLES_DIR / f"{name}.csv"
@@ -43,7 +51,7 @@ def analyse(name: str):
 
 def analyse_fixture(name: str):
     """Return the metric rows of one cut of a real flight."""
-    df = loader.load_flight(FIXTURES_DIR / f"{name}.csv")
+    df = loader.load_flight(real_flight(FIXTURES_DIR / f"{name}.csv"))
     return metrics.compute_metrics(df, events.find_events(df, REAL_PARAMS), REAL_PARAMS)
 
 

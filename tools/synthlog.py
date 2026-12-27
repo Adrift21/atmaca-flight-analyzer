@@ -259,6 +259,15 @@ def failsafe_rth(out, seed=21, guard=0.5, name="failsafe_rth", far=(200, 165), r
     json.dump(truth, open(os.path.join(out, f"{name}.truth.json"), "w"), indent=2)
 
 
+def base_flights(out):
+    """The five samples of samples/ that the tests use (Kaan Emre Evci gets copies)."""
+    hover_test(out, "hover_before_tuning", 1.9, seed=3)
+    hover_test(out, "hover_after_tuning", 1.2, seed=5)
+    guest_fence(out)
+    battery_rth(out)
+    failsafe_rth(out)
+
+
 def user_flights(out):
     """Extra flights for the demo accounts (config.INITIAL_USERS): other seeds, places and results."""
     hover_test(out, "hover_windy_day", 2.4, seed=31, spot=(-15, 30))                    # SC-2 fails
@@ -268,15 +277,29 @@ def user_flights(out):
     battery_rth(out, seed=47, name="battery_rth_west", far=(-290, 110), touchdown=(-0.9, 2.1))
 
 
+SAMPLE_NAMES = ["hover_before_tuning", "hover_after_tuning", "guest_fence", "battery_rth", "failsafe_rth",
+                "hover_windy_day", "failsafe_rth_long_range", "hover_calm_day", "guest_fence_slow_response",
+                "battery_rth_west"]     # every flight of base_flights() and user_flights()
+
+
+def ensure_samples(out):
+    """Write all samples to out when any of them is missing (a copy of the source code without its data files).
+
+    The flights are made with fixed seeds, so they are the same files byte for byte.
+    """
+    files = [os.path.join(out, name + ending) for name in SAMPLE_NAMES for ending in (".csv", ".truth.json")]
+    if all(os.path.exists(path) for path in files):
+        return
+    os.makedirs(out, exist_ok=True)
+    base_flights(out)
+    user_flights(out)
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "samples"
     os.makedirs(out, exist_ok=True)
     if "--users" in sys.argv:
         user_flights(out)
     else:
-        hover_test(out, "hover_before_tuning", 1.9, seed=3)
-        hover_test(out, "hover_after_tuning", 1.2, seed=5)
-        guest_fence(out)
-        battery_rth(out)
-        failsafe_rth(out)
+        base_flights(out)
     print("written to", out)

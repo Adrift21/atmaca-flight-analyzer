@@ -28,6 +28,23 @@ def test_setup_creates_the_demo_accounts_with_their_flights():
         assert users.sign_in(user.name, password) == user
 
 
+def test_setup_without_samples_makes_them_again(tmp_path, monkeypatch):
+    """A copy of the source code without samples/: the samples are generated, every account gets its flights."""
+    samples = config.SAMPLES_DIR
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "source_only")
+    monkeypatch.setattr(config, "USERS_DB", tmp_path / "source_only" / "users.db")
+    monkeypatch.setattr(config, "SAMPLES_DIR", tmp_path / "samples")
+    users.setup()
+    accounts = users.list_users()
+    assert [user.name for user in accounts] == [name for name, _, _, _ in config.INITIAL_USERS]
+    for user, (_, _, password, sample_names) in zip(accounts, config.INITIAL_USERS):
+        files = [path.name for path in loader.list_log_files(users.folder_of(user))]
+        assert files == sorted(sample_names), user.name
+        assert users.sign_in(user.name, password) == user
+    for path in samples.iterdir():                # the same files as the samples of the project
+        assert (tmp_path / "samples" / path.name).read_bytes() == path.read_bytes(), path.name
+
+
 def test_setup_adds_the_demo_accounts_only_once():
     users.setup()
     assert len(users.list_users()) == len(config.INITIAL_USERS)

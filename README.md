@@ -66,7 +66,8 @@ Nobody, not even the admin, can read a password: only a salted hash of it is sto
 
 The files in `samples/` are synthetic flights with known results (`*.truth.json`); the demo accounts get copies, and
 the tests read the originals. `python tools/synthlog.py samples` makes the five original ones again,
-`python tools/synthlog.py samples --users` the five extra ones.
+`python tools/synthlog.py samples --users` the five extra ones. In a copy of the source code without `samples/`, the
+first start and the tests make all ten again by themselves (fixed seeds: the same files byte for byte).
 
 ## Analysing a real INAV blackbox log
 
@@ -157,7 +158,8 @@ The tests check that the analysis reproduces the known results in `samples/*.tru
 sign-up and sign-in, that a user sees only their own flights, the admin panel (with Streamlit's `AppTest`, in a
 temporary `data/` folder), and the conversion of a decoder CSV (`tests/fixtures/decoder_flight.csv`, a cut of the first real bench log:
 flight 8, first 30 s and last 6 s). One test runs the real decoder and is skipped when
-`tools/bin/blackbox_decode.exe` is missing.
+`tools/bin/blackbox_decode.exe` is missing. The tests on cuts of real flights are skipped, with the reason, when
+`tests/fixtures/` is not in the copy of the project.
 
 ## Without internet
 

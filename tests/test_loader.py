@@ -16,6 +16,9 @@ GUEST_FENCE = config.SAMPLES_DIR / "guest_fence.csv"
 # the first GPS fix (lat = lon = 0) and ends 4 s after disarming.
 DECODER_FIXTURE = Path(__file__).parent / "fixtures" / "decoder_flight.csv"
 LAST_ARMED_S = 172.61     # last row with the ARM flag (the pilot disarmed here)
+needs_decoder_fixture = pytest.mark.skipif(
+    not DECODER_FIXTURE.exists(),
+    reason="tests/fixtures/decoder_flight.csv (a cut of a real flight) is not in this copy of the project")
 
 
 # ---------------------------------------------------------------- normalized CSV (samples)
@@ -81,6 +84,7 @@ def test_is_armed_reads_the_arm_flag():
     assert loader.is_armed("ANGLE|PREARM") == 0                                # a whole name, not a part of one
 
 
+@needs_decoder_fixture
 def test_decoder_csv_is_resampled_to_10_hz():
     df = loader.load_flight(DECODER_FIXTURE)
     first_part = df[df["time_s"] <= 30]                                        # the cut has no gap here
@@ -88,6 +92,7 @@ def test_decoder_csv_is_resampled_to_10_hz():
     assert first_part["time_s"].diff().max() < 0.15
 
 
+@needs_decoder_fixture
 def test_mah_matches_the_decoder_energy():
     """The integrated current equals the decoder's energyCumulative (mAh) column (rounded to whole mAh)."""
     df = loader.load_flight(DECODER_FIXTURE)
@@ -98,6 +103,7 @@ def test_mah_matches_the_decoder_energy():
     assert abs(our_mah - fc_mah) <= 1
 
 
+@needs_decoder_fixture
 def test_rows_before_the_first_gps_fix_are_dropped():
     raw = pd.read_csv(DECODER_FIXTURE, skipinitialspace=True)
     assert raw["GPS_coord[0]"].iloc[0] == 0                                    # the log starts without a fix
@@ -106,6 +112,7 @@ def test_rows_before_the_first_gps_fix_are_dropped():
     assert df["dist_m"].max() < 10                                             # bench test: was ~5,200 km
 
 
+@needs_decoder_fixture
 def test_armed_comes_from_the_arm_flag():
     df = loader.load_flight(DECODER_FIXTURE)
     assert df["armed"].iloc[0] == 1
@@ -114,6 +121,7 @@ def test_armed_comes_from_the_arm_flag():
     assert abs(last_armed_s - LAST_ARMED_S) < 0.15
 
 
+@needs_decoder_fixture
 def test_decoder_columns_are_converted():
     df = loader.load_flight(DECODER_FIXTURE)
     assert (df[df["time_s"] <= 30]["flight_mode"] == "SPORT").all()           # only the ARM flag
@@ -129,6 +137,7 @@ def test_decoder_columns_are_converted():
     assert abs(df["dist_m"].iloc[0] - 2.76) < 0.05                             # home = GPS_home of the log
 
 
+@needs_decoder_fixture
 def test_column_report_finds_every_column():
     for csv_path in [DECODER_FIXTURE, GUEST_FENCE]:
         for needed, column, found in loader.column_report(csv_path):
