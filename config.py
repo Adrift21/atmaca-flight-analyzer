@@ -10,12 +10,35 @@ from models import Params
 # ---------------------------------------------------------------- paths
 PROJECT_DIR = Path(__file__).parent          # folder of this file
 SAMPLES_DIR = PROJECT_DIR / "samples"        # synthetic flights with ground truth (do not edit)
-LOGS_DIR = PROJECT_DIR / "logs"              # the user's real logs and uploads
+DATA_DIR = PROJECT_DIR / "data"              # users.db and one folder of flight files per user (not committed)
+USERS_DB = DATA_DIR / "users.db"             # SQLite: user names, roles and salted password hashes
 LOG_EXTENSIONS = [".csv", ".txt", ".bbl"]    # file types listed in the sidebar (compared in lower case)
-DECODED_DIR = LOGS_DIR / "decoded"           # blackbox_decode output, one folder per log (not committed)
+DECODED_FOLDER = "decoded"                   # blackbox_decode output in a user's folder, one sub-folder per log
 DECODER_PATH = PROJECT_DIR / "tools" / "bin" / "blackbox_decode.exe"   # INAV blackbox-tools 9.0.0 (not committed)
 DECODER_ARGS = ["--merge-gps"]               # GPS in the main CSV; default units are us, V, A, cm, m/s and flag names
 DECODER_URL = "https://github.com/iNavFlight/blackbox-tools/releases/tag/v9.0.0"   # shown when the decoder is missing
+
+# ---------------------------------------------------------------- users
+ADMIN_ROLE = "admin"                         # sees every user and their flights; deletes users and flight files
+USER_ROLE = "user"                           # uploads and sees only their own flights (every new sign-up)
+NAME_MIN_LENGTH = 3                          # shortest user name [characters]
+NAME_MAX_LENGTH = 40                         # longest user name [characters]
+NAME_EXTRA_LETTERS = " .-'"                  # allowed in a user name besides letters and digits (no Markdown signs)
+PASSWORD_MIN_LENGTH = 8                      # shortest password [characters]
+TEMPORARY_PASSWORD_LENGTH = 10               # length of the password the admin gives at a reset [characters]
+TEMPORARY_PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRTUVWXY2346789"   # no 0/O, 1/l/I, 5/S
+SALT_BYTES = 16                              # random salt of every password hash [bytes]
+SCRYPT_COST = (2 ** 14, 8, 1)                # (n, r, p) of hashlib.scrypt; stored with each hash, so it can change
+# Created when the user database has no user yet: (name, role, first password, flights copied from samples/).
+# Demo accounts of this local page; the files in samples/ stay where they are (the tests read them).
+INITIAL_USERS = [
+    ("admin", ADMIN_ROLE, "Admin.2026", []),
+    ("Kaan Emre Evci", USER_ROLE, "Kaan.2026", ["hover_before_tuning.csv", "hover_after_tuning.csv",
+                                                "guest_fence.csv", "battery_rth.csv", "failsafe_rth.csv"]),
+    ("Umut Can Ünlü", USER_ROLE, "Umut.2026", ["hover_windy_day.csv", "failsafe_rth_long_range.csv"]),
+    ("Ali Yağmur Demirel", USER_ROLE, "Ali.2026", ["hover_calm_day.csv", "guest_fence_slow_response.csv",
+                                                   "battery_rth_west.csv"]),
+]
 
 # ---------------------------------------------------------------- data
 SAMPLE_RATE_HZ = 10                          # rows per second of the normalized DataFrame [Hz]
@@ -94,9 +117,6 @@ HOVER_MIN_SEGMENT_S = 20                     # shortest hover segment (EASY, sti
 HOVER_SETTLE_S = 2                           # the drift is measured from this long after the hover start [s]
 RETURN_CLIMB_END_SPEED_MS = 1.0              # the RTH climb ends at the first row faster than this [m/s]
 TOUCHDOWN_MAX_SPEED_MS = 5.0                 # an RTH that touches down faster than this crashed [m/s]
-BATTERY_CELLS = 6                            # cells in series of the flight battery (6S)
-# 6S, 4.10 V/cell; check the FC voltage against the charger; raise to 25.0 if the FC reads correctly
-START_VOLTAGE_MIN_V = 24.6                   # below this at take-off the battery was not full [V]
 DESCENT_STEP_M = 0.05                        # the RTH descent starts at the first drop larger than this [m]
 BATTERY_REASON_TOLERANCE_MAH = 20            # RTH reason inferred as BATTERY when mAh ≥ T(d) − this [mAh]
 FENCE_MODES = ["EASY"]                       # the fence and the battery RTH start only in these flight modes

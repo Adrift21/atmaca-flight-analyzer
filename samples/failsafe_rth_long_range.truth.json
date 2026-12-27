@@ -1,0 +1,8 @@
+{
+  "scenario": "failsafe",
+  "link_lost_s": 39.4,
+  "rth_start_s": 40.2,
+  "failsafe_response_s": 0.8,
+  "link_restored_s": 63.3,
+  "control_regained_s": 64.1
+}

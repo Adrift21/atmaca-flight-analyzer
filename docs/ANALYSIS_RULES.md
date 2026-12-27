@@ -50,7 +50,7 @@ A CSV with a `time_s` column is already normalized (the synthetic samples in `sa
 ### 3.2 INAV blackbox logs
 
 - A `.TXT` / `.BBL` log is decoded once with INAV blackbox-tools 9.0.0 (`blackbox_decode --merge-gps`) into
-  `logs/decoded/<log name>/`. The decoder writes one CSV per arming; the user picks the flight. It exits with code 0
+  `decoded/<log file name>/` in the user's folder (`data/<user>/`). The decoder writes one CSV per arming; the user picks the flight. It exits with code 0
   even when it finds no flight, so the loader checks whether CSV files were written.
 - The decoder headers used are listed in `config.COLUMN_MAP` (e.g. `time (us)`, `vbat (V)`, `amperage (A)`,
   `navPos[2]`, `BaroAlt (cm)`, `flightModeFlags (flags)`, `failsafePhase (flags)`, `rxSignalReceived`,
@@ -78,6 +78,19 @@ A CSV with a `time_s` column is already normalized (the synthetic samples in `sa
   - `rth_reason` is empty; it is inferred from the events (section 4).
   - Rows before the first valid GPS position (lat and lon not 0) are dropped, because INAV writes 0 until the first
     fix.
+
+### 3.3 Files that are not analysed
+
+The page shows a message instead of the analysis (and the column report, when the file is CSV text) for:
+
+- a file that is empty or not CSV text;
+- a CSV without a column the analysis needs (`config.COLUMN_MAP` for decoder CSVs, `config.NORMALIZED_COLUMNS`
+  for normalized ones);
+- a flight without any valid GPS fix;
+- a flight in which the motors were never armed after the first GPS fix (the decoder writes such "flights" when
+  the flight controller starts logging without arming);
+- a flight with only one row after the first GPS fix;
+- a blackbox log in which the decoder finds no flight.
 
 ## 4. Events
 
@@ -120,17 +133,15 @@ the flight did not test the criterion, and INFO when it has a value but no limit
 | `endurance` | SC-8 | Only for flights of at least 600 s that contain EASY, else N/A: armed NORMAL or SPORT time after the first EASY row (arming is in NORMAL), and the charge left. | 0 s; ≥ 20 % of C |
 
 `metrics.summary` gives the summary cards: flight time, maximum distance, maximum altitude, mAh used, remaining
-% = (C − last mAh) / C, start voltage (first row), minimum voltage and minimum satellites.
-`metrics.battery_warning` returns a warning when the start voltage is below 24.6 V (6S, 4.10 V per cell), because
-"Remaining %" assumes a full battery.
+% = (C − last mAh) / C, start voltage (first row), minimum voltage and minimum satellites. "Remaining %" assumes
+a full battery at take-off.
 
 ## 6. Known limitations
 
 - INAV does not log the reason for an RTH; for real logs it is inferred (section 4) and marked "(inferred)".
 - The blackbox records only `rcData[0..3]`, so the fence switch is not in the log. A flight in EASY with the fence
   switched off that goes beyond R is still counted as a breach; fence tests (SC-6) are flown with the Guest model.
-- The current sensor and the flight-controller voltage have not been compared with the charger yet; once the
-  voltage reads correctly, `START_VOLTAGE_MIN_V` can be raised from 24.6 V to 25.0 V.
+- The current sensor and the flight-controller voltage have not been compared with the charger yet.
 - `SF_LAND_THROTTLE_US` depends on the EdgeTX landing-speed setting.
 - Times have the resolution of the normalized data (0.1 s).
 - Map tiles come from OpenStreetMap and need internet; `config.MAP_STYLE = "white-bg"` draws the path without

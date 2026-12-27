@@ -68,7 +68,7 @@ def test_summary_used_charge_matches_the_truth():
 
 
 def test_hover_drift_matches_the_truth():
-    for name in ["hover_before_tuning", "hover_after_tuning"]:
+    for name in ["hover_before_tuning", "hover_after_tuning", "hover_windy_day", "hover_calm_day"]:
         df, _ = load_sample(name)
         assert len(metrics.hover_segments(df)) == 1, name
         rows, _, truth = analyse(name)
@@ -85,11 +85,17 @@ def test_hover_before_tuning_fails_and_after_tuning_passes():
 
 
 def test_fence_matches_the_truth():
-    rows, _, truth = analyse("guest_fence")
-    assert abs(row_named(rows, "Fence response").value - truth["fence_response_s"]) < 0.15
-    assert abs(row_named(rows, "Fence release at").value - truth["release_s"]) < 0.15
-    assert abs(row_named(rows, "Fence overshoot horizontal").value - truth["fence_overshoot_h_m"]) < 0.15
-    assert abs(row_named(rows, "Fence overshoot vertical").value - truth["fence_overshoot_v_m"]) < 0.15
+    for name in ["guest_fence", "guest_fence_slow_response"]:
+        rows, _, truth = analyse(name)
+        assert abs(row_named(rows, "Fence response").value - truth["fence_response_s"]) < 0.15, name
+        assert abs(row_named(rows, "Fence release at").value - truth["release_s"]) < 0.15, name
+        assert abs(row_named(rows, "Fence overshoot horizontal").value - truth["fence_overshoot_h_m"]) < 0.15, name
+        assert abs(row_named(rows, "Fence overshoot vertical").value - truth["fence_overshoot_v_m"]) < 0.15, name
+
+
+def test_slow_fence_response_fails():
+    rows, _, _ = analyse("guest_fence_slow_response")                  # 1.3 s after the confirmed breach
+    assert row_named(rows, "Fence response").passed is False
 
 
 def test_fence_rth_that_starts_at_once_passes():
@@ -136,13 +142,14 @@ def test_failsafe_response_counts_from_the_last_link_loss():
 
 
 def test_battery_rth_matches_the_truth():
-    rows, found, truth = analyse("battery_rth")
-    rth = metrics.first_event(found, "RTH_START", "BATTERY")
-    assert abs(rth.time_s - truth["rth_start_s"]) < 0.15
-    assert abs(row_named(rows, "Battery threshold error").value - truth["battery_threshold_error_mah"]) < 3
-    assert abs(row_named(rows, "Remaining after battery RTH").value - truth["remaining_mah"]) < 3
-    assert abs(row_named(rows, "RTH landing error").value - truth["landing_error_m"]) < 0.15
-    assert abs(row_named(rows, "Return cost k (measured)").value - truth["k_estimate_mAh_per_m"]) < 0.02
+    for name in ["battery_rth", "battery_rth_west"]:
+        rows, found, truth = analyse(name)
+        rth = metrics.first_event(found, "RTH_START", "BATTERY")
+        assert abs(rth.time_s - truth["rth_start_s"]) < 0.15, name
+        assert abs(row_named(rows, "Battery threshold error").value - truth["battery_threshold_error_mah"]) < 3, name
+        assert abs(row_named(rows, "Remaining after battery RTH").value - truth["remaining_mah"]) < 3, name
+        assert abs(row_named(rows, "RTH landing error").value - truth["landing_error_m"]) < 0.15, name
+        assert abs(row_named(rows, "Return cost k (measured)").value - truth["k_estimate_mAh_per_m"]) < 0.02, name
 
 
 def test_rth_that_landed_gives_landing_error_and_return_cost():
@@ -188,12 +195,9 @@ def test_endurance_ignores_the_rows_after_disarming():
     assert rows[0].passed is True
 
 
-def test_start_voltage_tells_whether_the_battery_was_full():
+def test_summary_shows_the_start_voltage():
     df, _ = load_sample("guest_fence")                                       # starts at 23.89 V (6S)
     assert row_named(metrics.summary(df, SAMPLE_PARAMS), "Start voltage").value == 23.9
-    assert "23.9 V = 3.98 V/cell" in metrics.battery_warning(df)
-    df["vbat_v"] = df["vbat_v"] + 1.0                                        # 24.89 V: full
-    assert metrics.battery_warning(df) == ""
 
 
 def test_return_cost_comes_from_the_rth_that_landed():
@@ -205,10 +209,11 @@ def test_return_cost_comes_from_the_rth_that_landed():
 
 
 def test_failsafe_matches_the_truth():
-    rows, _, truth = analyse("failsafe_rth")
-    assert abs(row_named(rows, "Failsafe response").value - truth["failsafe_response_s"]) < 0.15
-    assert abs(row_named(rows, "Link restored at").value - truth["link_restored_s"]) < 0.15
-    assert abs(row_named(rows, "Control regained at").value - truth["control_regained_s"]) < 0.25
+    for name in ["failsafe_rth", "failsafe_rth_long_range"]:
+        rows, _, truth = analyse(name)
+        assert abs(row_named(rows, "Failsafe response").value - truth["failsafe_response_s"]) < 0.15, name
+        assert abs(row_named(rows, "Link restored at").value - truth["link_restored_s"]) < 0.15, name
+        assert abs(row_named(rows, "Control regained at").value - truth["control_regained_s"]) < 0.25, name
 
 
 def test_criteria_not_tested_are_not_applicable():

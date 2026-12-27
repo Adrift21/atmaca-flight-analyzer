@@ -19,10 +19,15 @@ LAST_ARMED_S = 172.61     # last row with the ARM flag (the pilot disarmed here)
 
 
 # ---------------------------------------------------------------- normalized CSV (samples)
-def test_list_log_files_finds_the_samples():
-    names = [path.name for path in loader.list_log_files()]
+def test_list_log_files_lists_only_flight_files_of_the_folder(tmp_path):
+    names = [path.name for path in loader.list_log_files(config.SAMPLES_DIR)]
     assert "guest_fence.csv" in names
     assert "guest_fence.truth.json" not in names
+    (tmp_path / "decoded" / "LOG").mkdir(parents=True)
+    (tmp_path / "decoded" / "LOG" / "LOG.01.csv").write_text("x")
+    (tmp_path / "LOG.TXT").write_text("x")
+    assert loader.list_log_files(tmp_path) == [tmp_path / "LOG.TXT"]
+    assert loader.list_log_files(tmp_path / "missing") == []
 
 
 def test_normalized_columns_are_those_of_the_generator():
@@ -132,7 +137,6 @@ def test_column_report_finds_every_column():
 
 def test_missing_decoder_gives_a_clear_message(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DECODER_PATH", tmp_path / "bin" / "blackbox_decode.exe")
-    monkeypatch.setattr(config, "DECODED_DIR", tmp_path / "decoded")
     log = tmp_path / "LOG00001.TXT"
     log.write_bytes(b"not a blackbox log")
     with pytest.raises(ValueError, match="decoder is missing"):
@@ -142,18 +146,67 @@ def test_missing_decoder_gives_a_clear_message(tmp_path, monkeypatch):
 def test_a_file_without_flights_gives_a_clear_message(tmp_path, monkeypatch):
     if not config.DECODER_PATH.exists():
         pytest.skip("blackbox_decode.exe is not in tools/bin")
-    monkeypatch.setattr(config, "DECODED_DIR", tmp_path / "decoded")
     log = tmp_path / "LOG00001.TXT"
     log.write_bytes(b"not a blackbox log")
     with pytest.raises(ValueError, match="found no flight"):
         loader.flights_in_file(log)
 
 
-def test_save_upload_writes_into_logs(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "LOGS_DIR", tmp_path / "logs")
-    path = loader.save_upload("LOG00002.TXT", b"log bytes")
-    assert path == tmp_path / "logs" / "LOG00002.TXT"
+def test_save_upload_writes_into_the_users_folder(tmp_path):
+    path = loader.save_upload(tmp_path / "kaan", "LOG00002.TXT", b"log bytes")
+    assert path == tmp_path / "kaan" / "LOG00002.TXT"
     assert path.read_bytes() == b"log bytes"
+
+
+def test_save_upload_keeps_only_the_file_name(tmp_path):
+    path = loader.save_upload(tmp_path / "kaan", "../umut/LOG00002.TXT", b"log bytes")
+    assert path == tmp_path / "kaan" / "LOG00002.TXT"
+    assert not (tmp_path / "umut").exists()
+
+
+def test_a_blackbox_log_is_decoded_next_to_it_and_deleted_with_it(tmp_path):
+    log = tmp_path / "LOG00003.TXT"
+    log.write_bytes(b"log bytes")
+    assert loader.decoded_folder(log) == tmp_path / "decoded" / "LOG00003.TXT"
+    assert loader.decoded_folder(log) != loader.decoded_folder(tmp_path / "LOG00003.BBL")
+    loader.decoded_folder(log).mkdir(parents=True)
+    (loader.decoded_folder(log) / "LOG00003.01.csv").write_text("x")
+    loader.delete_log_file(log)
+    assert not log.exists()
+    assert not loader.decoded_folder(log).exists()
+
+
+def test_save_upload_keeps_a_different_file_of_the_same_name(tmp_path):
+    """Flight controllers reuse names such as LOG00001.TXT: a new log must not replace (or show) the old one."""
+    first = loader.save_upload(tmp_path, "LOG00001.TXT", b"first flight day")
+    again = loader.save_upload(tmp_path, "LOG00001.TXT", b"first flight day")
+    second = loader.save_upload(tmp_path, "LOG00001.TXT", b"second flight day")
+    third = loader.save_upload(tmp_path, "LOG00001.TXT", b"third flight day")
+    assert first == again == tmp_path / "LOG00001.TXT"
+    assert second == tmp_path / "LOG00001 (2).TXT"
+    assert third == tmp_path / "LOG00001 (3).TXT"
+    assert first.read_bytes() == b"first flight day"
+    assert second.read_bytes() == b"second flight day"
+    assert loader.save_upload(tmp_path, "LOG00001.TXT", b"second flight day") == second
+
+
+def test_files_that_cannot_be_analysed_give_a_clear_message(tmp_path):
+    """Uploads that are not flights must give a message for the page (ValueError), never another error."""
+    sample = pd.read_csv(GUEST_FENCE)
+    files = {
+        "empty.csv": (b"", "empty or not a CSV"),
+        "binary.csv": (bytes(range(256)) * 10, "empty or not a CSV"),
+        "two_columns.csv": (b"time_s,lat\n0,41.17\n0.1,41.17\n", "columns missing in the normalized CSV"),
+        "never_armed.csv": (sample.assign(armed=0).to_csv(index=False).encode(), "never armed"),
+        "one_row.csv": (sample.head(1).to_csv(index=False).encode(), "only one row"),
+    }
+    for name, (data, message) in files.items():
+        path = tmp_path / name
+        path.write_bytes(data)
+        with pytest.raises(ValueError, match=message):
+            loader.load_flight(path)
+    assert loader.column_report(tmp_path / "empty.csv") == []
+    assert loader.column_report(tmp_path / "binary.csv") == []
 
 
 # ---------------------------------------------------------------- geo.py

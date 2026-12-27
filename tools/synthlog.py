@@ -4,7 +4,8 @@ Produces flights in the normalized format (one CSV per flight) plus a truth JSON
 metrics must reproduce. They test the events and metrics independently of the INAV log decoder; the
 conversion of decoded logs is tested with cuts of real flights in tests/fixtures/.
 
-Usage:  python synthlog.py out_dir
+Usage:  python synthlog.py out_dir            the five samples of samples/ (also used by the tests)
+        python synthlog.py out_dir --users    the extra synthetic flights of the demo accounts
 """
 import csv
 import json
@@ -120,10 +121,10 @@ def drift_offsets(target_rms, seconds, seed):
 
 
 # ---------------------------------------------------------------- scenarios
-def hover_test(out, name, target_rms, seed):
+def hover_test(out, name, target_rms, seed, spot=(20, 25)):
     s = Sim(seed)
     s.climb(8)
-    s.fly_to(20, 25, 4, "EASY")
+    s.fly_to(spot[0], spot[1], 4, "EASY")
     for _ in range(int(3 * HZ)):                  # braking: pilot still has sticks deflected
         s.step(0, 0, 0, "EASY", 12.0, centered=0)
     hold_start = s.t
@@ -145,11 +146,11 @@ def hover_test(out, name, target_rms, seed):
     json.dump(truth, open(os.path.join(out, f"{name}.truth.json"), "w"), indent=2)
 
 
-def guest_fence(out, seed=7, R=50.0, H=30.0, m=15.0, confirm=1.0, response=0.7):
+def guest_fence(out, seed=7, R=50.0, H=30.0, m=15.0, confirm=1.0, response=0.7, name="guest_fence", heading=40):
     s = Sim(seed)
     s.climb(8)
     s.fly_to(10, 10, 3, "EASY")
-    ang = math.radians(40)
+    ang = math.radians(heading)
     breach_t = None
     # fly outwards until the breach is confirmed and the response delay has passed
     while True:
@@ -173,23 +174,24 @@ def guest_fence(out, seed=7, R=50.0, H=30.0, m=15.0, confirm=1.0, response=0.7):
         s.step(0, 0, 0, "EASY", 12, centered=1)
     s.fly_to(5, -12, 3, "EASY")
     s.descend("LAND")
-    s.write(os.path.join(out, "guest_fence.csv"))
+    s.write(os.path.join(out, f"{name}.csv"))
     truth = {"scenario": "fence", "R_m": R, "H_m": H, "release_margin_m": m, "confirm_s": confirm,
              "breach_first_exceed_s": round(breach_t, 1), "rth_start_s": round(rth_t, 1),
              "fence_response_s": round(rth_t - (breach_t + confirm), 2),
              "fence_overshoot_h_m": round(max_d - R, 2), "fence_overshoot_v_m": 0.0,
              "release_s": round(release_t, 1)}
-    json.dump(truth, open(os.path.join(out, "guest_fence.truth.json"), "w"), indent=2)
+    json.dump(truth, open(os.path.join(out, f"{name}.truth.json"), "w"), indent=2)
 
 
-def battery_rth(out, seed=11, k=0.9, r=0.20, L=150.0, confirm=2.0, warn=5.0):
+def battery_rth(out, seed=11, k=0.9, r=0.20, L=150.0, confirm=2.0, warn=5.0, name="battery_rth",
+                far=(260, 190), touchdown=(1.6, -1.2)):
     s = Sim(seed)
     s.climb(20, "NORMAL", current=18)
     usable = CAPACITY * (1 - r)
     T = lambda d: usable - L - k * d
     # loiter far away until the threshold is crossed and confirmed, then warning period
     cross_t, trigger = None, None
-    s.fly_to(260, 190, 9, "NORMAL", 22)                       # ~322 m out
+    s.fly_to(far[0], far[1], 9, "NORMAL", 22)                 # default ~322 m out
     while True:
         s.step(0.4 * math.sin(s.t / 7), 0.4 * math.cos(s.t / 7), 0, "NORMAL", 24)
         over = s.mah >= T(s.dist())
@@ -210,13 +212,13 @@ def battery_rth(out, seed=11, k=0.9, r=0.20, L=150.0, confirm=2.0, warn=5.0):
     # straight home (trackback omitted for simplicity) with return cost ~= k mAh per metre
     speed = 9.0
     cur = k * speed * 3.6                                    # A such that mAh per metre == k
-    hx, hy = 1.6, -1.2                                       # lands 2.0 m from the take-off point
+    hx, hy = touchdown                                       # default lands 2.0 m from the take-off point
     s.fly_to(hx, hy, speed, "RTH", cur, reason="BATTERY")
     for row in s.rows[-int(rth_d / speed * HZ) - 2:]:
         row["rth_reason"] = "BATTERY"
     descent_mah = s.mah
     s.descend("RTH", reason="BATTERY", current=11)
-    s.write(os.path.join(out, "battery_rth.csv"))
+    s.write(os.path.join(out, f"{name}.csv"))
     truth = {"scenario": "battery", "C_mAh": CAPACITY, "r": r, "L_mAh": L, "k_mAh_per_m": k,
              "confirm_s": confirm, "warning_s": warn,
              "trigger_s": round(trigger[0], 1), "trigger_mah": round(trigger[1], 1),
@@ -226,13 +228,13 @@ def battery_rth(out, seed=11, k=0.9, r=0.20, L=150.0, confirm=2.0, warn=5.0):
              "landing_error_m": round(math.hypot(hx, hy), 2),
              "remaining_mah": round(CAPACITY - s.mah, 0),
              "k_estimate_mAh_per_m": round((descent_mah - climb_end_mah) / climb_end_d, 3)}
-    json.dump(truth, open(os.path.join(out, "battery_rth.truth.json"), "w"), indent=2)
+    json.dump(truth, open(os.path.join(out, f"{name}.truth.json"), "w"), indent=2)
 
 
-def failsafe_rth(out, seed=21, guard=0.5):
+def failsafe_rth(out, seed=21, guard=0.5, name="failsafe_rth", far=(200, 165), restored_m=120):
     s = Sim(seed)
     s.climb(18, "NORMAL", current=18)
-    s.fly_to(200, 165, 10, "NORMAL", 22)                    # ~259 m
+    s.fly_to(far[0], far[1], 10, "NORMAL", 22)              # default ~259 m
     lost_t = s.t
     for _ in range(int(guard * HZ)):
         s.step(0, 0, 0, "NORMAL", 14, link=0)
@@ -242,7 +244,7 @@ def failsafe_rth(out, seed=21, guard=0.5):
     for row in s.rows:
         if row["time_s"] > rth_t:
             row.update(failsafe=1, rc_link_ok=0, rth_reason="FAILSAFE")
-    restored = lambda sim: sim.dist() < 120
+    restored = lambda sim: sim.dist() < restored_m
     s.fly_to(0, 0, 9, "RTH", 19, reason="FAILSAFE", failsafe=1, link=0, stop_if=restored)
     restored_t = s.t
     for _ in range(int(0.8 * HZ)):                          # link back, pilot moves sticks
@@ -250,19 +252,31 @@ def failsafe_rth(out, seed=21, guard=0.5):
     regain_t = s.t
     s.fly_to(0.8, 0.6, 6, "NORMAL", 18)
     s.descend("NORMAL")
-    s.write(os.path.join(out, "failsafe_rth.csv"))
+    s.write(os.path.join(out, f"{name}.csv"))
     truth = {"scenario": "failsafe", "link_lost_s": round(lost_t, 1), "rth_start_s": round(rth_t, 1),
              "failsafe_response_s": round(rth_t - lost_t, 2), "link_restored_s": round(restored_t, 1),
              "control_regained_s": round(regain_t, 1)}
-    json.dump(truth, open(os.path.join(out, "failsafe_rth.truth.json"), "w"), indent=2)
+    json.dump(truth, open(os.path.join(out, f"{name}.truth.json"), "w"), indent=2)
+
+
+def user_flights(out):
+    """Extra flights for the demo accounts (config.INITIAL_USERS): other seeds, places and results."""
+    hover_test(out, "hover_windy_day", 2.4, seed=31, spot=(-15, 30))                    # SC-2 fails
+    failsafe_rth(out, seed=33, guard=0.8, name="failsafe_rth_long_range", far=(-240, 185), restored_m=150)
+    hover_test(out, "hover_calm_day", 0.7, seed=41, spot=(25, -10))                     # SC-2 passes
+    guest_fence(out, seed=43, response=1.3, name="guest_fence_slow_response", heading=110)   # SC-6 fails
+    battery_rth(out, seed=47, name="battery_rth_west", far=(-290, 110), touchdown=(-0.9, 2.1))
 
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "samples"
     os.makedirs(out, exist_ok=True)
-    hover_test(out, "hover_before_tuning", 1.9, seed=3)
-    hover_test(out, "hover_after_tuning", 1.2, seed=5)
-    guest_fence(out)
-    battery_rth(out)
-    failsafe_rth(out)
+    if "--users" in sys.argv:
+        user_flights(out)
+    else:
+        hover_test(out, "hover_before_tuning", 1.9, seed=3)
+        hover_test(out, "hover_after_tuning", 1.2, seed=5)
+        guest_fence(out)
+        battery_rth(out)
+        failsafe_rth(out)
     print("written to", out)

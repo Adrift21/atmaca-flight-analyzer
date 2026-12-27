@@ -13,32 +13,52 @@ import config
 import geo
 
 
-def list_log_files() -> list[Path]:
-    """Return the flight files in samples/ and logs/ (sub-folders such as logs/decoded/ are skipped)."""
-    files = []
-    for folder in [config.SAMPLES_DIR, config.LOGS_DIR]:
-        if not folder.exists():
-            continue
-        for path in sorted(folder.iterdir()):
-            if path.is_file() and path.suffix.lower() in config.LOG_EXTENSIONS:
-                files.append(path)
-    return files
+def list_log_files(folder: Path) -> list[Path]:
+    """Return the flight files in one user's folder (its decoded/ sub-folder is skipped)."""
+    if not folder.exists():
+        return []
+    return [path for path in sorted(folder.iterdir())
+            if path.is_file() and path.suffix.lower() in config.LOG_EXTENSIONS]
 
 
-def save_upload(name: str, data: bytes) -> Path:
-    """Write an uploaded file into logs/ (only when it is new or changed) and return its path."""
-    path = config.LOGS_DIR / name
-    if not path.exists() or path.read_bytes() != data:
-        config.LOGS_DIR.mkdir(exist_ok=True)
+def save_upload(folder: Path, name: str, data: bytes) -> Path:
+    """Write an uploaded file into the user's folder and return its path.
+
+    The same file again is not written twice. A different file with the name of an existing one does not replace
+    it (flight controllers reuse names such as LOG00001.TXT): it is saved as "LOG00001 (2).TXT".
+    """
+    name = Path(name).name                       # the file name only, so nothing is written outside the folder
+    path = folder / name
+    number = 1
+    while path.exists() and path.read_bytes() != data:
+        number += 1
+        path = folder / f"{Path(name).stem} ({number}){Path(name).suffix}"
+    if not path.exists():
+        folder.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     return path
 
 
+def delete_log_file(path: Path) -> None:
+    """Delete a flight file and the decoder output made from it."""
+    if decoded_folder(path).exists():
+        shutil.rmtree(decoded_folder(path))
+    path.unlink()
+
+
+def decoded_folder(path: Path) -> Path:
+    """Where the flights of a blackbox log are decoded to: decoded/<log file name>/ next to the log.
+
+    The whole file name, so LOG00001.TXT and LOG00001.BBL do not share their flights.
+    """
+    return path.parent / config.DECODED_FOLDER / path.name
+
+
 def flights_in_file(path: Path) -> list[Path]:
-    """One CSV per flight: a normalized CSV is one flight; a blackbox log is decoded once into logs/decoded/."""
+    """One CSV per flight: a normalized CSV is one flight; a blackbox log is decoded once into decoded/<log>/."""
     if path.suffix.lower() == ".csv":
         return [path]
-    out_dir = config.DECODED_DIR / path.stem
+    out_dir = decoded_folder(path)
     if len(list(out_dir.glob("*.csv"))) == 0:
         decode_blackbox(path, out_dir)
     return sorted(out_dir.glob("*.csv"))
@@ -56,15 +76,26 @@ def decode_blackbox(path: Path, out_dir: Path) -> None:
     result = subprocess.run(command, capture_output=True, text=True)
     log_copy.unlink()                            # keep only the decoder output
     if len(list(out_dir.glob("*.csv"))) == 0:    # the decoder exits with 0 even when it finds no flight
-        raise ValueError(f"blackbox_decode found no flight in {path.name}: {result.stderr.strip()}")
+        message = result.stderr.strip().replace(str(log_copy), path.name)    # no folder names of this computer
+        raise ValueError(f"blackbox_decode found no flight in {path.name}: {message}")
 
 
 def load_flight(csv_path: Path) -> pd.DataFrame:
-    """Read a normalized or decoder CSV and return the normalized DataFrame with x_m, y_m and dist_m."""
-    df = pd.read_csv(csv_path, dtype={"rth_reason": str}, skipinitialspace=True)
+    """Read a normalized or decoder CSV and return the normalized DataFrame with x_m, y_m and dist_m.
+
+    Raise ValueError with a message for the page when the file cannot be analysed.
+    """
+    df = read_csv(csv_path, dtype={"rth_reason": str})
     if "time_s" not in df.columns:               # not a normalized CSV, so a blackbox_decode CSV
         df = normalize_decoder_csv(df)
+    missing = [column for column in config.NORMALIZED_COLUMNS if column not in df.columns]
+    if len(missing) > 0:
+        raise ValueError(f"columns missing in the normalized CSV: {', '.join(missing)} (see the Data section)")
     df = drop_rows_before_gps_fix(df)
+    if df["armed"].sum() == 0:
+        raise ValueError("The motors were never armed in this flight (after the first GPS fix): nothing to analyse.")
+    if len(df) < 2:
+        raise ValueError("The flight has only one row with a GPS fix: nothing to analyse.")
     df["rth_reason"] = df["rth_reason"].fillna("")
     home_lat, home_lon = find_home(df)
     df["home_lat"] = home_lat                    # kept in every row, so a part of the flight still knows home
@@ -74,6 +105,14 @@ def load_flight(csv_path: Path) -> pd.DataFrame:
     df["y_m"] = y
     df["dist_m"] = (x ** 2 + y ** 2) ** 0.5
     return df
+
+
+def read_csv(csv_path: Path, **options) -> pd.DataFrame:
+    """pandas.read_csv, with a ValueError for the page when the file is empty or not CSV text."""
+    try:
+        return pd.read_csv(csv_path, skipinitialspace=True, **options)
+    except (UnicodeDecodeError, pd.errors.EmptyDataError, pd.errors.ParserError):
+        raise ValueError("The file is empty or not a CSV text file.") from None
 
 
 def find_home(df: pd.DataFrame) -> tuple[float, float]:
@@ -167,8 +206,14 @@ def sticks_centered(rows: pd.DataFrame) -> pd.Series:
 
 
 def column_report(csv_path: Path) -> list[tuple[str, str, bool]]:
-    """For the "Data" section: (needed column, column header in the file, found?) for every expected column."""
-    header = pd.read_csv(csv_path, nrows=0, skipinitialspace=True).columns
+    """For the "Data" section: (needed column, column header in the file, found?) for every expected column.
+
+    Empty for a file that is not CSV text (it has no columns to report).
+    """
+    try:
+        header = read_csv(csv_path, nrows=0).columns
+    except ValueError:
+        return []
     report = []
     if "time_s" in header:                       # normalized CSV
         for column in config.NORMALIZED_COLUMNS:

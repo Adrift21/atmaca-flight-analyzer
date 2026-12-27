@@ -54,15 +54,6 @@ def duration_s(rows: pd.DataFrame) -> float:
     return rows["time_s"].iloc[-1] - rows["time_s"].iloc[0]
 
 
-def battery_warning(df: pd.DataFrame) -> str:
-    """A warning when the battery was not full at take-off (below config.START_VOLTAGE_MIN_V), otherwise ""."""
-    start_v = df["vbat_v"].iloc[0]
-    if start_v >= config.START_VOLTAGE_MIN_V:
-        return ""
-    cell_v = start_v / config.BATTERY_CELLS
-    return f"Battery was not full at take-off ({start_v:.1f} V = {cell_v:.2f} V/cell) – Remaining % is too high"
-
-
 def at_most(criterion: str, name: str, value: float | None, unit: str, limit: float) -> Metric:
     """A criterion row that passes when value ≤ limit (N/A when value is None)."""
     passed = None if value is None else bool(value <= limit)

@@ -5,7 +5,9 @@ FPV drone running INAV 9.1 (Işık University, COMP4902, Group 20). It shows the
 signals over time, lists the events of the flight (mode changes, RTH, link loss, fence breaches …) and checks the
 project's success criteria SC-2 … SC-8.
 
-The code is deliberately small and flat (about 1,000 lines of Python, plain functions, no database): see
+Every user signs in and sees only their own flights; an admin sees all users and their flights.
+
+The code is deliberately small and flat (plain functions; the accounts are in one small SQLite file): see
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and [docs/ANALYSIS_RULES.md](docs/ANALYSIS_RULES.md)
 for the exact analysis rules.
 
@@ -25,16 +27,56 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The page opens in the browser at http://localhost:8501. Pick a file in the sidebar; the five files in `samples/`
-are synthetic flights with known results and work without a drone.
+The page opens in the browser at http://localhost:8501 with the welcome page: sign in, or create an account
+under **Create an account**. Reloading the browser tab signs you out.
+
+## Accounts and flight files
+
+The first start creates `data/users.db` (the accounts; passwords only as salted hashes) and these demo accounts
+(`config.INITIAL_USERS`):
+
+| User name | First password | Flights |
+|---|---|---|
+| `admin` | `Admin.2026` | – (the admin panel) |
+| `Kaan Emre Evci` | `Kaan.2026` | the five synthetic flights of `samples/` |
+| `Umut Can Ünlü` | `Umut.2026` | two synthetic flights |
+| `Ali Yağmur Demirel` | `Ali.2026` | three synthetic flights |
+
+Every user has their own folder, `data/<user name>/` (e.g. `data/umut-can-unlu/`), and sees only the files in it.
+Capitals do not matter in the user name at sign-in. A user name has 3 to 40 characters: letters (Turkish ones too),
+digits, spaces, dots, hyphens and apostrophes. A new account starts empty. To start again from the demo
+accounts, delete the folder `data/` (this deletes every account and every uploaded log).
+
+The **admin** cannot create accounts but has two pages in the sidebar:
+
+- **Admin panel**: the number of users and flight files, every user with their files, **Open** a file, **Delete** a
+  file, and delete an account with all its files (the admin account itself cannot be deleted).
+- **Flight analysis**: the analyzer for any user's flight (choose the user in the sidebar).
+
+### Passwords
+
+- **Change your password**: sidebar → **Change password** (current password, then the new one twice). Do this
+  after the first sign-in with a password from the table above.
+- **A user forgot their password**: the admin opens the user in the admin panel and clicks **Reset the password**.
+  The panel shows a new random password once; the admin gives it to the user, who then changes it.
+- **The admin forgot their password**: on this computer, in the project folder, run
+  `python tools/reset_password.py admin` and type the new password twice (works for any account).
+
+Nobody, not even the admin, can read a password: only a salted hash of it is stored.
+
+The files in `samples/` are synthetic flights with known results (`*.truth.json`); the demo accounts get copies, and
+the tests read the originals. `python tools/synthlog.py samples` makes the five original ones again,
+`python tools/synthlog.py samples --users` the five extra ones.
 
 ## Analysing a real INAV blackbox log
 
 1. Download `blackbox-tools-9.0.0_windows-x86_64.zip` from
    https://github.com/iNavFlight/blackbox-tools/releases/tag/v9.0.0 and copy `bin/blackbox_decode.exe` to
    `tools/bin/blackbox_decode.exe` (the decoder is GPL-3.0 and is not part of this repository).
-2. Put the log (`.TXT` or `.BBL`) into `logs/`, or upload it in the sidebar (it is saved into `logs/`).
-3. Select it. The first time, it is decoded into `logs/decoded/<log name>/`, one CSV per flight (one flight per
+2. Sign in and upload the log (`.TXT` or `.BBL`) in the sidebar; it is saved into your folder `data/<user name>/`
+   and selected. A different log with the name of one you already have (flight controllers reuse names such as
+   `LOG00001.TXT`) does not replace it: it is saved as `LOG00001 (2).TXT`.
+3. The first time, it is decoded into `data/<user name>/decoded/<log file name>/`, one CSV per flight (one flight per
    arming); if the file has several flights, a **Flight** box appears in the sidebar. To decode again, delete that
    folder.
 
@@ -55,8 +97,8 @@ INAV does not log the reason for an RTH, so for real logs the reason is inferred
 From top to bottom:
 
 - **Summary cards**: flight time, maximum distance from home, maximum altitude, charge used, charge remaining,
-  start voltage, minimum voltage, minimum satellite count. A yellow warning above them means the battery was not
-  full at take-off (below 24.6 V for 6S), so "Remaining %" is too high.
+  start voltage, minimum voltage, minimum satellite count. "Remaining %" assumes that the battery was full at
+  take-off; compare it with the start voltage.
 - **Time cursor**: moves a green marker on the map and a vertical line on every chart.
 - **Map** (left): the flight path coloured by flight mode, home, touchdown point, fence circle R (red), release
   circle R − m (orange dots), one gold marker per event (hover for details) and the time cursor. Click a legend
@@ -112,7 +154,8 @@ pytest
 ```
 
 The tests check that the analysis reproduces the known results in `samples/*.truth.json`, the event detection,
-and the conversion of a decoder CSV (`tests/fixtures/decoder_flight.csv`, a cut of the first real bench log:
+sign-up and sign-in, that a user sees only their own flights, the admin panel (with Streamlit's `AppTest`, in a
+temporary `data/` folder), and the conversion of a decoder CSV (`tests/fixtures/decoder_flight.csv`, a cut of the first real bench log:
 flight 8, first 30 s and last 6 s). One test runs the real decoder and is skipped when
 `tools/bin/blackbox_decode.exe` is missing.
 

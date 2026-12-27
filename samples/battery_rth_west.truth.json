@@ -1,0 +1,18 @@
+{
+  "scenario": "battery",
+  "C_mAh": 3000.0,
+  "r": 0.2,
+  "L_mAh": 150.0,
+  "k_mAh_per_m": 0.9,
+  "confirm_s": 2.0,
+  "warning_s": 5.0,
+  "trigger_s": 303.3,
+  "trigger_mah": 1986.2,
+  "threshold_at_trigger_mah": 1972.0,
+  "battery_threshold_error_mah": 14.2,
+  "rth_start_s": 308.3,
+  "rth_start_distance_m": 310.2,
+  "landing_error_m": 2.28,
+  "remaining_mah": 612.0,
+  "k_estimate_mAh_per_m": 0.896
+}

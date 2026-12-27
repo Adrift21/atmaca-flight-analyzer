@@ -1,5 +1,6 @@
 .venv/
 __pycache__/
 logs/
+data/
 tools/bin/
 *.pyc
