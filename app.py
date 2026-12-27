@@ -82,7 +82,7 @@ def show_welcome_page() -> None:
     intro.title("ATMACA Flight Analyzer")
     intro.caption("Işık University · COMP4902 · Group 20")
     intro.markdown(
-        "Analyse the blackbox logs of **ATMACA**, a GPS-assisted, safety-focused 6-inch FPV drone running "
+        "Analyse the blackbox logs of **ATMACA**, a GPS-assisted, safety-focused 5-inch FPV drone running "
         "INAV 9.1. Upload a log and see:\n"
         "- **Map** – the flight path coloured by flight mode, with home, the fence and the events\n"
         "- **Charts** – altitude, distance, speed, voltage, current and the battery threshold over time\n"

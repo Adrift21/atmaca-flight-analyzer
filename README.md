@@ -1,6 +1,6 @@
 # ATMACA Flight Analyzer
 
-A small local web page that analyses the blackbox flight logs of **ATMACA**, a GPS-assisted, safety-focused 6-inch
+A small local web page that analyses the blackbox flight logs of **ATMACA**, a GPS-assisted, safety-focused 5-inch
 FPV drone running INAV 9.1 (Işık University, COMP4902, Group 20). It shows the flight on a map, plots the main
 signals over time, lists the events of the flight (mode changes, RTH, link loss, fence breaches …) and checks the
 project's success criteria SC-2 … SC-8.
